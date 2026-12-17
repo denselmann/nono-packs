@@ -6,7 +6,7 @@
 ## What It Does
 
 - Confine Copilot CLI to the working directory, its own config (`~/.copilot/`), and cache (`~/Library/Caches/copilot/`, `~/.cache/copilot/`)
-- Allow access to the Copilot CLI binary at `/usr/local/Caskroom/copilot-cli`
+- Allow access to the Copilot CLI binary (Homebrew Cask on macOS, `~/.local/bin` or npm global on Linux)
 - Include read-only access to `~/.config/gh`
 - Block all other filesystem paths at the kernel level
 
@@ -48,13 +48,26 @@ Authentication is handled by nono's credential injection. A GitHub token is read
 4. Under **Permissions**, enable **Copilot Requests**
 5. Click **Generate token** and copy the value (`github_pat_...`)
 
-**Step 2 — Add the token to the macOS Keychain**
+**Step 2 — Store the token**
+
+The token is looked up under service `nono`, account `copilot_github_token`.
+
+*macOS Keychain:*
 
 ```bash
-security add-generic-password -s "nono" -a "copilot_github_token" -w
+security add-generic-password -U -s "nono" -a "copilot_github_token" -w
 ```
 
-Omitting the value from the command line causes `security` to prompt for it interactively, keeping the token out of shell history and the process list. The token is stored under service `nono`, account `copilot_github_token`.
+Keep `-w` last so `security` prompts for the value instead of recording it in shell history and the process list.
+
+*Linux Secret Service:*
+
+```bash
+secret-tool store --label="nono: copilot_github_token" \
+  service nono username copilot_github_token target default
+```
+
+`secret-tool` prompts for the value. This requires a running Secret Service provider such as GNOME Keyring or KWallet, which is usually missing on WSL2 and in headless or SSH-only setups. In that case, see [Without a keyring](#without-a-keyring-wsl2-headless) below.
 
 **Step 3 — Run**
 
@@ -62,6 +75,84 @@ Omitting the value from the command line causes `security` to prompt for it inte
 nono run --profile nolabs-ai/copilot-cli-proxy -- copilot
 ```
 ---
+
+## Linux / WSL2
+
+The pack runs on Linux, including WSL2. Platform-specific paths are gated with `"when": "macos"` / `"when": "linux"`, so a single profile works on both.
+
+**Prerequisites (inside WSL)**
+
+```bash
+# Copilot CLI: either the install script (installs to ~/.local/bin) ...
+curl -fsSL https://gh.io/copilot-install | bash
+# ... or via npm
+npm install -g @github/copilot
+
+sudo apt install jq gh   # jq is required by the hooks; without it they silently do nothing
+gh auth login
+nono setup --check-only  # should report that WSL2 was detected
+```
+
+Then run as usual: `nono run --profile nolabs-ai/copilot-cli -- copilot`.
+
+**WSL2 limitations**
+
+- **`copilot-cli-proxy` does not work out of the box on WSL2.** Microsoft's WSL2 kernel has no Landlock V4, so nono cannot enforce proxy-only networking at the kernel level and refuses to start (`wsl2_proxy_policy: "error"`, the default). To accept the weaker mode, where the proxy runs but the child is not prevented from bypassing it, create your own profile that extends the proxy profile:
+
+  ```json
+  {
+    "extends": "nolabs-ai/copilot-cli-proxy",
+    "security": { "wsl2_proxy_policy": "insecure_proxy" }
+  }
+  ```
+
+  WSL also usually has no Secret Service keyring. See [Without a keyring](#without-a-keyring-wsl2-headless) for a complete example.
+- Without a keyring, `gh` stores its token in plaintext in `~/.config/gh/hosts.yml`, and Copilot stores its token under `~/.copilot/`. Both are covered by the profile.
+- Keep repositories in the Linux filesystem (`~/...`) rather than `/mnt/c/...`. It is faster, and Windows paths outside the workdir are blocked anyway.
+- Details: <https://nono.sh/docs/cli/internals/wsl2>
+
+### Without a keyring (WSL2, headless)
+
+If no Secret Service is available, point `credential_key` at a different source in your own child profile. Create it with:
+
+```bash
+nono profile init copilot-wsl --extends nolabs-ai/copilot-cli-proxy
+```
+
+Then edit `~/.config/nono/profiles/copilot-wsl.json`:
+
+```json
+{
+  "extends": "nolabs-ai/copilot-cli-proxy",
+  "meta": { "name": "copilot-wsl" },
+  "security": { "wsl2_proxy_policy": "insecure_proxy" },
+  "network": {
+    "custom_credentials": {
+      "copilot_cli": {
+        "upstream": "https://github.com",
+        "credential_key": "env://COPILOT_GITHUB_TOKEN",
+        "inject_header": "Authorization",
+        "credential_format": "Token {}"
+      }
+    }
+  }
+}
+```
+
+`env://COPILOT_GITHUB_TOKEN` reads the token from nono's own environment. The sandboxed `copilot` process only receives a phantom token, and `env_var` is not required for this form. Set the variable without writing it to shell history:
+
+```bash
+read -rs COPILOT_GITHUB_TOKEN && export COPILOT_GITHUB_TOKEN
+nono run --profile copilot-wsl -- copilot
+```
+
+Alternatives to `env://`:
+- `"credential_key": "op://Personal/GitHub Copilot/credential"` together with `"env_var": "COPILOT_GITHUB_TOKEN"` fetches the token from 1Password at runtime.
+- `file://` reads the token from a file.
+
+See `nono profile guide` for the full credential URI model (`op://`, `bw://`, `file://`, `env://`, `keyring://`, `cmd://`).
+
+`"wsl2_proxy_policy": "insecure_proxy"` is only needed on WSL2 and weakens enforcement: the proxy injects the token, but the kernel does not prevent `copilot` from bypassing it. On regular Linux, drop that line.
 
 ## Installation
 
@@ -88,9 +179,9 @@ All three profiles are installed automatically. Use `--profile nolabs-ai/copilot
 
 - Name: `copilot-cli`
 - Pack type: `agent`
-- Platforms: `macos`
+- Platforms: `macos`, `linux` (including WSL2)
 - License: `Apache-2.0`
-- Min nono version: `0.44.0`
+- Min nono version: `0.64.1`
 
 ## Directory Layout
 

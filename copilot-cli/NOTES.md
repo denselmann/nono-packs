@@ -69,16 +69,17 @@ Verified from `nono/crates/nono-cli/src/package.rs` and `nono/crates/nono-cli/sr
 **To verify**: After `nono pull nolabs-ai/nono`, run `copilot plugin list` (or equivalent) and confirm the plugin appears. If not, try `copilot plugin marketplace add ~/.copilot/installed-plugins/nolabs-ai/nono/wiring/marketplace.json`.
 
 ### 4. `policy.json` — `add_deny_access` field
-**Gap**: The `copilot-cli/policy.json` uses `"policy": { "add_deny_access": ["$HOME/.nono"] }`. This field does not appear in the `claude` or `codex` profiles. It may be an outdated or non-standard field name.
+**Gap**: The former `copilot-cli/policy.json` uses `"policy": { "add_deny_access": ["$HOME/.nono"] }`. This field does not appear in the `claude` or `codex` profiles. It may be an outdated or non-standard field name.
 
 **To verify**: Check the nono profile schema (run `nono profile guide`) to confirm whether `add_deny_access` is a valid key. If not, the correct equivalent may be using a `deny` or `policy.override_deny` key depending on the nono version.
 
-### 5. Linux support
-**Current state**: `"platforms": ["macos"]` only.
+### 5. Linux / WSL2 support
+**Current state**: `"platforms": ["macos", "linux"]`. macOS-only entries (Caskroom, `~/Library/...`, keychain, `claude_code_macos`) are gated with `"when": "macos"`; Linux adds `user_caches_linux`, `linux_sysfs_read`, `~/.local/bin` (install script) and the VS Code keybindings path under `~/.config/Code`. `node_runtime` moved into the base profile so npm installs work in both profiles.
 
-The `policy.json` allows `~/Library/Caches/copilot` (macOS-only) and `/usr/local/Caskroom/copilot-cli` (Homebrew Cask path). On Linux, Copilot's cache lives at `~/.cache/copilot/` and the binary installs elsewhere.
-
-**To add Linux support**: extend `policy.json` with `$HOME/.cache/copilot` and the relevant Linux binary path, then add `"linux"` to `platforms`.
+**To verify on WSL2**:
+- Path of `@vscode/deviceid` on Linux (assumed under `~/.cache/Microsoft/DeveloperTools`, covered by `user_caches_linux`).
+- Whether Copilot writes state outside `~/.copilot` / `~/.cache/copilot` (e.g. `~/.local/state`).
+- `copilot-cli-proxy` is expected to be refused on WSL2 (`wsl2_proxy_policy` defaults to `error`). This is intentional and documented in the README.
 
 ### 6. `plugin.json` — `skills` path resolution
 **Gap**: The reference states skills default to `skills/`. The manifest sets `"skills": "./skills/"`. Whether Copilot resolves this path relative to the plugin manifest's location (the pack root) or the current working directory needs confirming.
@@ -95,7 +96,10 @@ copilot-cli/
 ├── README.md
 ├── package.json                      (nono pack manifest)
 ├── plugin.json                       (Copilot CLI plugin manifest — found at pack root)
-├── policy.json                       (nono sandbox profile, installed as "copilot-cli")
+├── profiles/
+│   ├── copilot-base.json             (shared base, installed as "copilot-base")
+│   ├── copilot-gh.json               (installed as "copilot-cli")
+│   └── copilot-proxy.json            (installed as "copilot-cli-proxy")
 ├── bin/
 │   ├── nono-hook.sh                  (PostToolUseFailure)
 │   ├── nono-hook-bash.sh             (PostToolUse — bash tool only)
@@ -106,7 +110,8 @@ copilot-cli/
 │   └── copilot-sandbox/
 │       └── SKILL.md
 └── wiring/
-    └── marketplace.json              (Copilot marketplace entry — for manual registration)
+    ├── enabled-plugin.json
+    └── marketplace.json              (Copilot marketplace entry)
 ```
 
 ---
