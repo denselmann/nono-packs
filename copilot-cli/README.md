@@ -38,6 +38,8 @@ nono run --profile nolabs-ai/copilot-cli -- copilot
 
 ### For profile `copilot-cli-proxy`
 
+> **Status: experimental, not yet verified end to end.** In a WSL2 test, Copilot CLI sent no request at all when it found no token of its own (`You must be logged in to send messages. Please run /login`), so the proxy had nothing to substitute. The route most likely also needs `env_var` (so Copilot sees a phantom token) and more upstream hosts than `https://github.com` (for example `api.github.com` and `api.githubcopilot.com`). GitHub Enterprise hosts (`*.ghe.com`) are not covered either. Use `copilot-cli` (gh auth) unless you are working on this profile.
+
 Authentication is handled by nono's credential injection. A GitHub token is read from the OS keychain at session start and injected as a `Token` header for requests to `https://github.com`. The token is never passed to the `copilot` process directly.
 
 **Step 1 — Create a fine-grained personal access token**
@@ -97,21 +99,18 @@ Then run as usual: `nono run --profile nolabs-ai/copilot-cli -- copilot`.
 
 **WSL2 limitations**
 
-- **`copilot-cli-proxy` does not work out of the box on WSL2.** Microsoft's WSL2 kernel has no Landlock V4, so nono cannot enforce proxy-only networking at the kernel level and refuses to start (`wsl2_proxy_policy: "error"`, the default). To accept the weaker mode, where the proxy runs but the child is not prevented from bypassing it, create your own profile that extends the proxy profile:
+- **`copilot-cli-proxy` depends on the WSL2 kernel's Landlock ABI.** Check it with `nono setup --check-only`, or look for the `kernel  Landlock Vn` line at the start of `nono run`.
+  - **Landlock V4 or newer** (current WSL2 kernels, e.g. V7): proxy-only networking is kernel-enforced and the profile works as is. nono only reports `capability elevation unavailable on WSL2`, which this pack doesn't use.
+  - **Landlock V1–V3** (older Microsoft kernels, 6.6): nono cannot enforce proxy-only networking and refuses to start (`wsl2_proxy_policy: "error"`, the default). To accept the weaker mode, where the proxy runs but the child is not prevented from bypassing it, add `"security": { "wsl2_proxy_policy": "insecure_proxy" }` to your own profile extending `nolabs-ai/copilot-cli-proxy`. Updating WSL with `wsl --update` is the better fix.
 
-  ```json
-  {
-    "extends": "nolabs-ai/copilot-cli-proxy",
-    "security": { "wsl2_proxy_policy": "insecure_proxy" }
-  }
-  ```
-
-  WSL also usually has no Secret Service keyring. See [Without a keyring](#without-a-keyring-wsl2-headless) for a complete example.
+  WSL also usually has no Secret Service keyring. nono then warns `Credential 'copilot_github_token' not available … No default store has been set`, and authenticated requests on the route are denied. See [Without a keyring](#without-a-keyring-wsl2-headless).
 - Without a keyring, `gh` stores its token in plaintext in `~/.config/gh/hosts.yml`, and Copilot stores its token under `~/.copilot/`. Both are covered by the profile.
 - Keep repositories in the Linux filesystem (`~/...`) rather than `/mnt/c/...`. It is faster, and Windows paths outside the workdir are blocked anyway.
 - Details: <https://nono.sh/docs/cli/internals/wsl2>
 
 ### Without a keyring (WSL2, headless)
+
+> The example below shares the experimental status described under [`copilot-cli-proxy`](#for-profile-copilot-cli-proxy).
 
 If no Secret Service is available, point `credential_key` at a different source in your own child profile. Create it with:
 
@@ -125,12 +124,12 @@ Then edit `~/.config/nono/profiles/copilot-wsl.json`:
 {
   "extends": "nolabs-ai/copilot-cli-proxy",
   "meta": { "name": "copilot-wsl" },
-  "security": { "wsl2_proxy_policy": "insecure_proxy" },
+  "environment": { "deny_vars": ["NONO_COPILOT_TOKEN"] },
   "network": {
     "custom_credentials": {
       "copilot_cli": {
         "upstream": "https://github.com",
-        "credential_key": "env://COPILOT_GITHUB_TOKEN",
+        "credential_key": "env://NONO_COPILOT_TOKEN",
         "inject_header": "Authorization",
         "credential_format": "Token {}"
       }
@@ -139,10 +138,10 @@ Then edit `~/.config/nono/profiles/copilot-wsl.json`:
 }
 ```
 
-`env://COPILOT_GITHUB_TOKEN` reads the token from nono's own environment. The sandboxed `copilot` process only receives a phantom token, and `env_var` is not required for this form. Set the variable without writing it to shell history:
+`env://NONO_COPILOT_TOKEN` reads the token from nono's own environment, and `env_var` is not required for this form. nono passes the source variable into the sandbox unless it is filtered, so `environment.deny_vars` must list it. Otherwise the real token is visible to `copilot` and every tool it runs. The base proxy profile already strips `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` and `GITHUB_TOKEN`, because Copilot CLI reads those itself and would bypass the proxy. Inside the session, `env | grep -i token` should only show `NONO_PROXY_TOKEN` (nono's own session token). Set the variable without writing it to shell history:
 
 ```bash
-read -rs COPILOT_GITHUB_TOKEN && export COPILOT_GITHUB_TOKEN
+read -rs NONO_COPILOT_TOKEN && export NONO_COPILOT_TOKEN
 nono run --profile copilot-wsl -- copilot
 ```
 
@@ -152,7 +151,7 @@ Alternatives to `env://`:
 
 See `nono profile guide` for the full credential URI model (`op://`, `bw://`, `file://`, `env://`, `keyring://`, `cmd://`).
 
-`"wsl2_proxy_policy": "insecure_proxy"` is only needed on WSL2 and weakens enforcement: the proxy injects the token, but the kernel does not prevent `copilot` from bypassing it. On regular Linux, drop that line.
+On WSL2 with Landlock V1–V3, also add `"security": { "wsl2_proxy_policy": "insecure_proxy" }` (see [WSL2 limitations](#linux--wsl2)).
 
 ## Installation
 

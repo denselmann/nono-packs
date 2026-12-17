@@ -7,11 +7,16 @@
   },
   "groups": {
     "include": [
-      { "name": "claude_code_macos", "when": "macos" }
+      {
+        "name": "claude_code_macos",
+        "when": "macos"
+      }
     ]
   },
   "network": {
-    "credentials": ["copilot_cli"],
+    "credentials": [
+      "copilot_cli"
+    ],
     "custom_credentials": {
       "copilot_cli": {
         "upstream": "https://github.com",
@@ -20,5 +25,12 @@
         "credential_format": "Token {}"
       }
     }
+  },
+  "environment": {
+    "deny_vars": [
+      "COPILOT_GITHUB_TOKEN",
+      "GH_TOKEN",
+      "GITHUB_TOKEN"
+    ]
   }
 }

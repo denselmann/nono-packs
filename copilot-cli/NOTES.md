@@ -79,7 +79,7 @@ Verified from `nono/crates/nono-cli/src/package.rs` and `nono/crates/nono-cli/sr
 **To verify on WSL2**:
 - Path of `@vscode/deviceid` on Linux (assumed under `~/.cache/Microsoft/DeveloperTools`, covered by `user_caches_linux`).
 - Whether Copilot writes state outside `~/.copilot` / `~/.cache/copilot` (e.g. `~/.local/state`).
-- `copilot-cli-proxy` is expected to be refused on WSL2 (`wsl2_proxy_policy` defaults to `error`). This is intentional and documented in the README.
+- `copilot-cli-proxy` works on WSL2 kernels with Landlock V4+ (verified: V7). On V1–V3 it is refused (`wsl2_proxy_policy` defaults to `error`). Without a Secret Service the keyring lookup fails ("No default store has been set"), so use an `env://` or `op://` source.
 
 ### 6. `plugin.json` — `skills` path resolution
 **Gap**: The reference states skills default to `skills/`. The manifest sets `"skills": "./skills/"`. Whether Copilot resolves this path relative to the plugin manifest's location (the pack root) or the current working directory needs confirming.
