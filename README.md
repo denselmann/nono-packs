@@ -51,7 +51,7 @@ Packs configure an existing agent installation. Each pack's `package.json` decla
 | [`opencode-v1`](./opencode-v1/README.md) | OpenCode v1 | Profile, plugin, and skill for v1 installations |
 | [`pi`](./pi/README.md) | Pi Coding Agent | Profile, extension, and skill |
 
-All packs declare macOS and Linux support except **`copilot-cli` (macOS only)** and **`claude-autoresearch` (Linux only)**. See each pack's README for authentication, runtime requirements, and profile details.
+All packs declare macOS and Linux support except **`claude-autoresearch` (Linux only)**. See each pack's README for authentication, runtime requirements, and profile details.
 
 ## What a pack adds
 

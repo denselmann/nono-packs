@@ -1,6 +1,6 @@
 [NONO SANDBOX - PERMISSION DENIED]
 
-This is a nono sandbox denial, not macOS TCC or a Unix permissions issue.
+This is a nono sandbox denial, not macOS TCC, Linux file permissions, or a Unix permissions issue.
 
 Allowed paths:
 __CAPS__

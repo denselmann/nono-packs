@@ -10,24 +10,32 @@
   },
   "groups": {
     "include": [
+      { "name": "user_caches_macos", "when": "macos" },
+      { "name": "user_caches_linux", "when": "linux" },
+      { "name": "linux_sysfs_read", "when": "linux" },
+      "node_runtime",
       "rust_runtime",
-      "git_config"
+      "git_config",
+      "unlink_protection"
     ]
   },
   "filesystem": {
     "allow": [
-      "/usr/local/Caskroom/copilot-cli",
       "$HOME/.copilot",
-      "$HOME/Library/Caches/copilot",
-      "$HOME/.cache/copilot/"
+      "$HOME/.cache/copilot",
+      { "path": "/usr/local/Caskroom/copilot-cli", "when": "macos" },
+      { "path": "/opt/homebrew/Caskroom/copilot-cli", "when": "macos" },
+      { "path": "$HOME/Library/Caches/copilot", "when": "macos" }
     ],
     "read": [
       "$HOME/.config/gh",
-      "$HOME/.agents/skills"
+      "$HOME/.agents/skills",
+      { "path": "$HOME/.local/bin", "when": "linux" }
     ],
     "read_file": [
-      "$HOME/Library/Application Support/Code/User/keybindings.json",
-      "$HOME/Library/Application Support/Microsoft/DeveloperTools/deviceid"
+      { "path": "$HOME/Library/Application Support/Code/User/keybindings.json", "when": "macos" },
+      { "path": "$HOME/Library/Application Support/Microsoft/DeveloperTools/deviceid", "when": "macos" },
+      { "path": "$HOME/.config/Code/User/keybindings.json", "when": "linux" }
     ]
   },
   "open_urls": {
